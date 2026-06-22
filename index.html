@@ -133,12 +133,12 @@
     border-radius: 4px;
     background: #1c1c1c;
   }
-  .pad-overlap  { background: #ff8800; }
-  .pad-overlap-unlit { background: #e89261; }
+  .pad-overlap  { background: oklch(74.419% 0.18112 56); }
+  .pad-overlap-unlit { background: oklch(53.833% 0.07471 56); }
   .pad-scale-mode-active { background: #80f607; }
   .pad-root     { background: #2a6cff; }
-  .pad-scale    { background: #16e0e0; }
-  .pad-nonscale { background: #0a4646; }
+  .pad-scale    { background: oklch(82.198% 0.13816 195); }
+  .pad-nonscale { background: oklch(35.897% 0.05699 195); }
   .pad-select   { background: #c040ff; }
   .pad-other    { background: #ff20c0; }
 
@@ -154,6 +154,18 @@
   }
   .scale-name { color: #ccc; min-width: 14rem; }
   .scale-rotation { color: #888; font-size: 0.8rem; }
+
+  ul.ianring {
+    list-style: none;
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+  }
+  ul.ianring li { display: flex; gap: 0.5rem; align-items: baseline; }
+  ul.ianring a { color: #6cf; text-decoration: none; }
+  ul.ianring a:hover { text-decoration: underline; }
+  .ianring-deg { color: #666; font-size: 0.8rem; }
 </style>
 </head>
 <body>
@@ -406,6 +418,28 @@ function setupGridHTML(idx, scale, rootPC) {
   return `<div class="setup-grid">${cells}</div>`;
 }
 
+// ianring.com numbers a scale by treating semitone i as bit value 2^i (so semitone 0
+// is the least-significant bit). That equals the bit-reversal of our `s` string read as
+// binary. Only odd numbers (root present) are valid; each mode is a rotation that puts a
+// scale degree on the root, which guarantees bit 0 = 1.
+function ianringLinksHTML(inputBits) {
+  const setPositions = [];
+  for (let i = 0; i < 12; i++) if (inputBits[i] === '1') setPositions.push(i);
+  if (setPositions.length === 0) return '';
+  const seen = new Set();
+  let items = '';
+  for (const p of setPositions) {
+    const rotated = inputBits.slice(p) + inputBits.slice(0, p);
+    let num = 0;
+    for (let i = 0; i < 12; i++) if (rotated[i] === '1') num += (1 << i);
+    if (seen.has(num)) continue;
+    seen.add(num);
+    const noteName = NOTE_NAMES[(intervalOffset + noteOffset + p) % 12];
+    items += `<li><a href="https://ianring.com/musictheory/scales/${num}" target="_blank" rel="noopener">Scale ${num}</a> <span class="ianring-deg"> on ${noteName} (${INTERVALS[p]})</span></li>`;
+  }
+  return `<h2>See the ${seen.size} mode${seen.size === 1 ? "" : "s"} in ianring.com:</h2><ul class="ianring">${items}</ul>`;
+}
+
 function update() {
   const inputBits = getInputBits();
   const inputCount = inputBits.split('').filter(c => c === '1').length;
@@ -479,6 +513,7 @@ function update() {
   }
 
   resultsEl.innerHTML = `
+    ${ianringLinksHTML(inputBits)}
     ${matchHTML}
     ${almostHTML}
   `;
