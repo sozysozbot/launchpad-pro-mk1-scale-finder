@@ -134,6 +134,8 @@
     background: #1c1c1c;
   }
   .pad-overlap  { background: #ff8800; }
+  .pad-overlap-unlit { background: #e89261; }
+  .pad-scale-mode-active { background: #80f607; }
   .pad-root     { background: #2a6cff; }
   .pad-scale    { background: #16e0e0; }
   .pad-nonscale { background: #0a4646; }
@@ -230,20 +232,22 @@ function buildUI() {
   noteRow.innerHTML = '';
   const notePrev = document.createElement('button');
   notePrev.className = 'shift-btn';
-  notePrev.textContent = '◀';
+  notePrev.textContent = '▶';
   notePrev.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; saveToURL(); buildUI(); update(); };
-  noteRow.appendChild(notePrev);
+  
+  const noteNext = document.createElement('button');
+  noteNext.className = 'shift-btn';
+  noteNext.textContent = '◀';
+  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; saveToURL(); buildUI(); update(); };
+
+  noteRow.appendChild(noteNext);
   for (let i = 0; i < 12; i++) {
     const cell = document.createElement('span');
     cell.className = 'label-cell';
     cell.textContent = NOTE_NAMES[(i + noteOffset) % 12];
     noteRow.appendChild(cell);
   }
-  const noteNext = document.createElement('button');
-  noteNext.className = 'shift-btn';
-  noteNext.textContent = '▶';
-  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; saveToURL(); buildUI(); update(); };
-  noteRow.appendChild(noteNext);
+  noteRow.appendChild(notePrev);
 
   // Interval row
   const intRow = document.getElementById('intervalRow');
@@ -370,6 +374,8 @@ function setupGridHTML(idx, scale, rootPC) {
       let cls = '';
       if (row === 1) {
         if (col === overlapCol) cls = 'pad-overlap';
+        else if (col !== 8) cls = 'pad-overlap-unlit';
+        else cls = 'pad-scale-mode-active'
       } else if (row === 2) {
         // unlit
       } else if (row === 3) {
