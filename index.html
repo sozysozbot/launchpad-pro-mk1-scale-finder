@@ -326,9 +326,12 @@ function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
   const k = findSubsetRotation(inputBits, scale);
   if (k < 0) return null;
   const rotated = rotate(scale, k);
-  const absRoot = (intervalOffset + noteOffset + k) % 12;
-  const rootNote = NOTE_NAMES[absRoot];
-  const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${rootNote}`;
+  // rotate(scale, k) ⊇ input means the pre-installed scale's root (scale[0]) sits at
+  // position (12 - k) relative to our root, i.e. rk semitones above it.
+  const rk = (12 - k) % 12;
+  const rootPC = (intervalOffset + noteOffset + rk) % 12;
+  const rootNote = NOTE_NAMES[rootPC];
+  const rotLabel = rk === 0 ? 'no rotation' : `root = ${rootNote}`;
   const patternHTML = rotated.split('').map((b, i) => {
     if (i === dropPos) return `<span style="color:#6af;text-decoration:underline">${b}</span>`;
     if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
@@ -341,18 +344,24 @@ function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
       <span class="scale-pattern">${patternHTML}</span>
       <span class="scale-rotation">${rotLabel}</span>
     </summary>
-    ${setupGridHTML(idx, scale)}
+    ${setupGridHTML(idx, scale, rootPC)}
   </details>`;
 }
 
 // Reproduces the Launchpad Pro "scale mode setup" 8x8 screen for a pre-installed scale.
-// `scale` is the raw 12-char pattern (index 0 = root).
-function setupGridHTML(idx, scale) {
+// `scale` is the raw 12-char pattern (index 0 = root); `rootPC` is the absolute pitch
+// class (0 = C) the scale's root is set to.
+function setupGridHTML(idx, scale, rootPC) {
   const n = idx + 1;
   const pitchCount = scale.split('').filter(c => c === '1').length;
   // Top row (overlap select): 7+ pitches -> col 1, 6 -> col 2, 5 -> col 3, ...
   const overlapCol = Math.max(1, 8 - pitchCount);
-  // Piano keyboard: row 3 = black keys, row 4 = white keys. col -> semitone.
+  // Absolute pitch classes (0 = C) that belong to the scale, rooted at rootPC.
+  const inScale = new Array(12).fill(false);
+  for (let j = 0; j < 12; j++) if (scale[j] === '1') inScale[(rootPC + j) % 12] = true;
+  const keyClass = pc =>
+    pc === rootPC ? 'pad-root' : (inScale[pc] ? 'pad-scale' : 'pad-nonscale');
+  // Piano keyboard: row 3 = black keys, row 4 = white keys. col -> pitch class.
   const blackMap = { 2: 1, 3: 3, 5: 6, 6: 8, 7: 10 };
   const whiteMap = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
   let cells = '';
@@ -364,14 +373,11 @@ function setupGridHTML(idx, scale) {
       } else if (row === 2) {
         // unlit
       } else if (row === 3) {
-        const st = blackMap[col];
-        if (st !== undefined) cls = scale[st] === '1' ? 'pad-scale' : 'pad-nonscale';
+        const pc = blackMap[col];
+        if (pc !== undefined) cls = keyClass(pc);
       } else if (row === 4) {
-        const st = whiteMap[col];
-        if (st !== undefined) {
-          const pc = st % 12;
-          cls = pc === 0 ? 'pad-root' : (scale[pc] === '1' ? 'pad-scale' : 'pad-nonscale');
-        }
+        const pc = whiteMap[col];
+        if (pc !== undefined) cls = keyClass(pc);
       } else {
         // rows 5-8: scale select (32 scales). id = (row-5)*8 + col
         cls = (row - 5) * 8 + col === n ? 'pad-select' : 'pad-other';
