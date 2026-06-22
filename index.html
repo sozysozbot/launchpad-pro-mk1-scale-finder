@@ -87,8 +87,8 @@
   .scale-num { color: #555; width: 2.5rem; flex-shrink: 0; }
   .scale-pattern { letter-spacing: 2px; color: #666; font-size: 0.9rem; }
   .scale-pattern .match { color: #f84; }
+  .scale-name { color: #ccc; min-width: 14rem; }
   .scale-rotation { color: #888; font-size: 0.8rem; }
-  .no-match { color: #444; font-style: italic; font-size: 0.9rem; }
 </style>
 </head>
 <body>
@@ -107,6 +107,8 @@
 <script>
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const INTERVALS  = ['R','+1','+2','+3','+4','+5','+6','+7','+8','+9','+10','+11'];
+
+const SCALE_NAMES = ['Minor','Major','Dorian','Phrygian','Mixolydian','Melodic Minor (ascending)','Harmonic Minor','BeBop Dorian','Blues','Minor Pentatonic','Hungarian Minor','Ukrainian Dorian','Marva','Todi','Whole Tone','Chromatic','Lydian','Locrian','Major Pentatonic','Phrygian Dominant','Half-Whole Diminished','Mixolydian BeBop','Super Locrian','Hirajoshi','In Sen','Yo scale','Iwato','Whole Half','BeBop Minor','Major blues','Kumoi','BeBop Major'];
 
 const SCALES_RAW = `101101011010
 101011010101
@@ -213,35 +215,73 @@ function update() {
   const inputCount = inputBits.split('').filter(c=>c==='1').length;
 
   let matchHTML = '';
-  let noMatchHTML = '';
   let matchCount = 0;
 
-  SCALES_RAW.forEach((scale, idx) => {
+  function scaleCardHTML(idx, inputBits, scale) {
     const k = findSubsetRotation(inputBits, scale);
-    if (k >= 0) {
-      matchCount++;
-      const rotated = rotate(scale, k);
-      const noteAtRoot = NOTE_NAMES[k % 12];
-      const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${noteAtRoot}`;
-      // Render scale pattern: input notes highlighted, extra notes dimmed
-      const patternHTML = rotated.split('').map((b, i) => {
-        if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
-        return `<span style="color:#444">${b}</span>`;
-      }).join('');
-      matchHTML += `<div class="scale-card" style="border-color:#444">
-        <span class="scale-num">#${idx+1}</span>
-        <span class="scale-pattern">${patternHTML}</span>
-        <span class="scale-rotation">${rotLabel}</span>
-      </div>`;
-    } else {
-      noMatchHTML += `<div class="scale-card"><span class="scale-num">#${idx+1}</span><span class="scale-pattern">${scale}</span><span class="no-match">no match</span></div>`;
-    }
+    if (k < 0) return null;
+    const rotated = rotate(scale, k);
+    const noteAtRoot = NOTE_NAMES[k % 12];
+    const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${noteAtRoot}`;
+    const patternHTML = rotated.split('').map((b, i) => {
+      if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
+      return `<span style="color:#444">${b}</span>`;
+    }).join('');
+    return `<div class="scale-card" style="border-color:#444">
+      <span class="scale-num">#${idx+1}</span>
+      <span class="scale-name">${SCALE_NAMES[idx]}</span>
+      <span class="scale-pattern">${patternHTML}</span>
+      <span class="scale-rotation">${rotLabel}</span>
+    </div>`;
+  }
+
+  const matches = [];
+  SCALES_RAW.forEach((scale, idx) => {
+    const card = scaleCardHTML(idx, inputBits, scale);
+    if (card !== null) { matchCount++; matches.push({ idx, card }); }
   });
+  matchHTML = matches.map(m => m.card).join('');
+
+  const onlyChromaticMatch = matchCount === 1 && matches[0].idx === 15;
+  let almostHTML = '';
+
+  if (onlyChromaticMatch) {
+    // For each active note, try dropping it and collect non-chromatic matches
+    const activeSemitones = [];
+    for (let i = 0; i < 12; i++) if (inputBits[i] === '1') activeSemitones.push(i);
+
+    const seen = new Set(); // deduplicate by (droppedNote, scaleIdx, rotation)
+    const byDropped = [];
+
+    for (const drop of activeSemitones) {
+      const reduced = inputBits.split('').map((b, i) => i === drop ? '0' : b).join('');
+      const cards = [];
+      SCALES_RAW.forEach((scale, idx) => {
+        if (idx === 15) return; // skip chromatic
+        const card = scaleCardHTML(idx, reduced, scale);
+        if (card !== null) {
+          const key = `${drop}-${idx}`;
+          if (!seen.has(key)) { seen.add(key); cards.push(card); }
+        }
+      });
+      if (cards.length > 0) {
+        byDropped.push({ drop, cards });
+      }
+    }
+
+    if (byDropped.length > 0) {
+      almostHTML = `<h2 style="margin-top:1.5rem">Almost-matching scales (drop one note)</h2>`;
+      for (const { drop, cards } of byDropped) {
+        almostHTML += `<div style="margin-top:0.75rem;margin-bottom:0.25rem;color:#666;font-size:0.8rem">drop ${NOTE_NAMES[drop]} (+${drop} semitones)</div>`;
+        almostHTML += cards.join('');
+      }
+    }
+  }
 
   resultsEl.innerHTML = `
-    <h2>${matchCount} matching scale${matchCount !== 1 ? 's' : ''} (${inputCount} notes)</h2>
+    <h2>${matchCount} matching scale${matchCount !== 1 ? 's' : ''}</h2>
     ${matchHTML}
-    ${noMatchHTML}
+    ${almostHTML}
   `;
 }
 
