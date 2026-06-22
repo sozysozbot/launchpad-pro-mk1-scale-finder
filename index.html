@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Launchpad Pro Scale Finder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: monospace; background: #111; color: #eee; padding: 2rem; }
+  h1 { font-size: 1.2rem; margin-bottom: 1.5rem; color: #aaa; }
+
+  .semitones {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .semitone-btn {
+    width: 48px;
+    height: 48px;
+    border: 2px solid #444;
+    background: #222;
+    color: #888;
+    font-family: monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+    transition: background 0.1s, border-color 0.1s;
+  }
+
+  .semitone-btn.active {
+    background: #e63;
+    border-color: #f84;
+    color: #fff;
+  }
+
+  .semitone-btn .note-name { font-size: 0.85rem; font-weight: bold; }
+  .semitone-btn .interval { font-size: 0.65rem; color: inherit; opacity: 0.7; }
+
+  .controls {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  button.action {
+    padding: 0.4rem 1rem;
+    background: #333;
+    border: 1px solid #555;
+    color: #ccc;
+    font-family: monospace;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  button.action:hover { background: #444; }
+
+  .binary-display {
+    font-size: 1.1rem;
+    letter-spacing: 2px;
+    color: #888;
+  }
+  .binary-display span.on { color: #f84; }
+
+  .results { margin-top: 1.5rem; }
+  .results h2 { font-size: 0.9rem; color: #666; margin-bottom: 0.75rem; }
+
+  .scale-card {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 0.6rem 1rem;
+    margin-bottom: 0.5rem;
+    display: flex;
+    gap: 1.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .scale-num { color: #555; width: 2.5rem; flex-shrink: 0; }
+  .scale-pattern { letter-spacing: 2px; color: #666; font-size: 0.9rem; }
+  .scale-pattern .match { color: #f84; }
+  .scale-rotation { color: #888; font-size: 0.8rem; }
+  .no-match { color: #444; font-style: italic; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Launchpad Pro — Scale Finder</h1>
+<p style="color:#555;font-size:0.8rem;margin-bottom:1.2rem;">Click semitones to build your scale. Matches show which of the 32 pre-installed scales contain it as a mode (rotation).</p>
+
+<div class="semitones" id="semitones"></div>
+
+<div class="controls">
+  <button class="action" onclick="clearAll()">Clear</button>
+  <div class="binary-display" id="binaryDisplay"></div>
+</div>
+
+<div class="results" id="results"></div>
+
+<script>
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const INTERVALS  = ['R','+1','+2','+3','+4','+5','+6','+7','+8','+9','+10','+11'];
+
+const SCALES_RAW = `101101011010
+101011010101
+101101010110
+110101011010
+101011010110
+101101010101
+101101011001
+101111010110
+100101110010
+100101010010
+101100111001
+101100110110
+110010110101
+110101110001
+101010101010
+111111111111
+101010110101
+110101101010
+101010010100
+110011011010
+110110110110
+101011010111
+110110101010
+101100011000
+110001010010
+101001010100
+110001100010
+101101101101
+101101011011
+101110010100
+101100010100
+101011011101`.trim().split('\n');
+
+let active = new Array(12).fill(false);
+active[0] = true; // root always on
+
+function buildSemitoneUI() {
+  const container = document.getElementById('semitones');
+  for (let i = 0; i < 12; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'semitone-btn' + (active[i] ? ' active' : '');
+    btn.id = 'btn' + i;
+    btn.innerHTML = `<span class="note-name">${NOTE_NAMES[i]}</span><span class="interval">${INTERVALS[i]}</span>`;
+    if (i === 0) {
+      btn.onclick = () => {}; // root always stays on
+      btn.style.cursor = 'default';
+    } else {
+      btn.onclick = () => toggle(i);
+    }
+    container.appendChild(btn);
+  }
+}
+
+function toggle(i) {
+  active[i] = !active[i];
+  document.getElementById('btn' + i).classList.toggle('active', active[i]);
+  update();
+}
+
+function clearAll() {
+  for (let i = 1; i < 12; i++) {
+    active[i] = false;
+    document.getElementById('btn' + i).classList.remove('active');
+  }
+  update();
+}
+
+function toBits(arr) {
+  return arr.map(v => v ? '1' : '0').join('');
+}
+
+function rotate(str, n) {
+  // rotate left by n positions
+  n = ((n % 12) + 12) % 12;
+  return str.slice(n) + str.slice(0, n);
+}
+
+function findSubsetRotation(input, scale) {
+  // Find rotation amount k such that rotate(scale, k) contains input as a subset
+  // i.e. every '1' in input is also '1' in rotate(scale, k)
+  for (let k = 0; k < 12; k++) {
+    const rotated = rotate(scale, k);
+    let ok = true;
+    for (let i = 0; i < 12; i++) {
+      if (input[i] === '1' && rotated[i] !== '1') { ok = false; break; }
+    }
+    if (ok) return k;
+  }
+  return -1;
+}
+
+function update() {
+  // Binary display
+  const bits = toBits(active);
+  const display = document.getElementById('binaryDisplay');
+  display.innerHTML = bits.split('').map((b,i) =>
+    `<span class="${b==='1'?'on':''}">${b}</span>`
+  ).join('');
+
+  // Find matches
+  const resultsEl = document.getElementById('results');
+  const inputBits = bits;
+  const inputCount = inputBits.split('').filter(c=>c==='1').length;
+
+  let matchHTML = '';
+  let noMatchHTML = '';
+  let matchCount = 0;
+
+  SCALES_RAW.forEach((scale, idx) => {
+    const k = findSubsetRotation(inputBits, scale);
+    if (k >= 0) {
+      matchCount++;
+      const rotated = rotate(scale, k);
+      const noteAtRoot = NOTE_NAMES[k % 12];
+      const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${noteAtRoot}`;
+      // Render scale pattern: input notes highlighted, extra notes dimmed
+      const patternHTML = rotated.split('').map((b, i) => {
+        if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
+        return `<span style="color:#444">${b}</span>`;
+      }).join('');
+      matchHTML += `<div class="scale-card" style="border-color:#444">
+        <span class="scale-num">#${idx+1}</span>
+        <span class="scale-pattern">${patternHTML}</span>
+        <span class="scale-rotation">${rotLabel}</span>
+      </div>`;
+    } else {
+      noMatchHTML += `<div class="scale-card"><span class="scale-num">#${idx+1}</span><span class="scale-pattern">${scale}</span><span class="no-match">no match</span></div>`;
+    }
+  });
+
+  resultsEl.innerHTML = `
+    <h2>${matchCount} matching scale${matchCount !== 1 ? 's' : ''} (${inputCount} notes)</h2>
+    ${matchHTML}
+    ${noMatchHTML}
+  `;
+}
+
+buildSemitoneUI();
+update();
+</script>
+</body>
+</html>
