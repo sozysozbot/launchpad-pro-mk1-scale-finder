@@ -145,6 +145,13 @@
   .scale-num { color: #555; width: 2.5rem; flex-shrink: 0; }
   .scale-pattern { letter-spacing: 2px; color: #666; font-size: 0.9rem; }
   .scale-pattern .match { color: #f84; }
+  .scale-pattern .extra {
+    color: #888;
+    text-decoration: underline;
+    text-decoration-color: #7CFC00;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
   .scale-name { color: #ccc; min-width: 14rem; }
   .scale-rotation { color: #888; font-size: 0.8rem; }
 </style>
@@ -230,24 +237,25 @@ function buildUI() {
   // Note name row
   const noteRow = document.getElementById('noteRow');
   noteRow.innerHTML = '';
-  const notePrev = document.createElement('button');
-  notePrev.className = 'shift-btn';
-  notePrev.textContent = '▶';
-  notePrev.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; saveToURL(); buildUI(); update(); };
+  const lowerPitch = document.createElement('button');
+  lowerPitch.className = 'shift-btn';
+  lowerPitch.textContent = '▼';
+  lowerPitch.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; saveToURL(); buildUI(); update(); };
   
-  const noteNext = document.createElement('button');
-  noteNext.className = 'shift-btn';
-  noteNext.textContent = '◀';
-  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; saveToURL(); buildUI(); update(); };
+  const raisePitch = document.createElement('button');
+  raisePitch.className = 'shift-btn';
+  raisePitch.textContent = '▲';
+  raisePitch.onclick = () => { noteOffset = (noteOffset + 1) % 12; saveToURL(); buildUI(); update(); };
 
-  noteRow.appendChild(noteNext);
+  noteRow.appendChild(lowerPitch);
   for (let i = 0; i < 12; i++) {
     const cell = document.createElement('span');
     cell.className = 'label-cell';
     cell.textContent = NOTE_NAMES[(i + noteOffset) % 12];
     noteRow.appendChild(cell);
   }
-  noteRow.appendChild(notePrev);
+  noteRow.appendChild(raisePitch);
+  
 
   // Interval row
   const intRow = document.getElementById('intervalRow');
@@ -335,13 +343,16 @@ function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
   const rk = (12 - k) % 12;
   const rootPC = (intervalOffset + noteOffset + rk) % 12;
   const rootNote = NOTE_NAMES[rootPC];
-  const rotLabel = `set root = ${rootNote} <small>(which is the ${rk === 0 ? 'root' : '+' + rk} in your scale)</small>`;
+  const rotLabel = `choose root = ${rootNote} <small>(which is the ${rk === 0 ? 'root' : '+' + rk} in your scale)</small>`;
+  const exact = rotated === inputBits;
   const patternHTML = rotated.split('').map((b, i) => {
     if (i === dropPos) return `<span style="color:#6af;text-decoration:underline">${b}</span>`;
     if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
+    // an unhighlighted 1: a note the scale adds beyond what you asked for
+    if (b === '1') return `<span class="extra">${b}</span>`;
     return `<span style="color:#444">${b}</span>`;
   }).join('');
-  return `<details class="scale-card" style="border-color:#444">
+  const html = `<details class="scale-card" style="border-color:#444">
     <summary class="scale-summary">
       <span class="scale-num">#${idx+1}</span>
       <span class="scale-name">${SCALE_NAMES[idx]}</span>
@@ -350,6 +361,7 @@ function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
     </summary>
     ${setupGridHTML(idx, scale, rootPC)}
   </details>`;
+  return { html, exact };
 }
 
 // Reproduces the Launchpad Pro "scale mode setup" 8x8 screen for a pre-installed scale.
@@ -404,15 +416,28 @@ function update() {
   ).join('');
 
   const resultsEl = document.getElementById('results');
-  let matchHTML = '';
-  let matchCount = 0;
   const matches = [];
 
   SCALES_RAW.forEach((scale, idx) => {
-    const card = scaleCardHTML(idx, inputBits, scale);
-    if (card !== null) { matchCount++; matches.push({ idx, card }); }
+    const r = scaleCardHTML(idx, inputBits, scale);
+    if (r !== null) matches.push({ idx, ...r });
   });
-  matchHTML = matches.map(m => m.card).join('');
+  const matchCount = matches.length;
+  const exactMatches = matches.filter(m => m.exact);
+  const superMatches = matches.filter(m => !m.exact);
+
+  let matchHTML = '';
+  if (exactMatches.length > 0) {
+    matchHTML += `<h2>${exactMatches.length} exact match${exactMatches.length !== 1 ? 'es' : ''}</h2>`;
+    matchHTML += exactMatches.map(m => m.html).join('');
+  }
+  if (superMatches.length > 0) {
+    matchHTML += `<h2 style="margin-top:1.5rem">${superMatches.length} containing scale${superMatches.length !== 1 ? 's' : ''}</h2>`;
+    matchHTML += superMatches.map(m => m.html).join('');
+  }
+  if (matchCount === 0) {
+    matchHTML = `<h2>0 matching scales</h2>`;
+  }
 
   const onlyChromaticMatch = matchCount === 1 && matches[0].idx === 15;
   let almostHTML = '';
@@ -429,10 +454,10 @@ function update() {
       const cards = [];
       SCALES_RAW.forEach((scale, idx) => {
         if (idx === 15) return;
-        const card = scaleCardHTML(idx, reduced, scale, drop);
-        if (card !== null) {
+        const r = scaleCardHTML(idx, reduced, scale, drop);
+        if (r !== null) {
           const key = `${drop}-${idx}`;
-          if (!seen.has(key)) { seen.add(key); cards.push(card); }
+          if (!seen.has(key)) { seen.add(key); cards.push(r.html); }
         }
       });
       if (cards.length > 0) {
@@ -454,7 +479,6 @@ function update() {
   }
 
   resultsEl.innerHTML = `
-    <h2>${matchCount} matching scale${matchCount !== 1 ? 's' : ''}</h2>
     ${matchHTML}
     ${almostHTML}
   `;
