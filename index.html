@@ -22,9 +22,14 @@
     font-size: 0.8rem;
     color: #888;
     user-select: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.3;
   }
 
   .label-cell.is-root { color: #f84; font-weight: bold; }
+  .label-alt { font-size: 0.6rem; opacity: 0.6; }
 
   .shift-btn {
     width: 28px;
@@ -95,11 +100,45 @@
     border-radius: 6px;
     padding: 0.6rem 1rem;
     margin-bottom: 0.5rem;
+  }
+
+  .scale-summary {
     display: flex;
     gap: 1.5rem;
     align-items: center;
     flex-wrap: wrap;
+    cursor: pointer;
+    list-style: none;
   }
+  .scale-summary::-webkit-details-marker { display: none; }
+  .scale-summary::before {
+    content: '▸';
+    color: #555;
+    flex-shrink: 0;
+  }
+  details[open] .scale-summary::before { content: '▾'; }
+
+  .setup-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+    width: 264px;
+    margin: 0.75rem 0 0.25rem 1.2rem;
+    background: #000;
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .pad {
+    aspect-ratio: 1;
+    border-radius: 4px;
+    background: #1c1c1c;
+  }
+  .pad-overlap  { background: #ff8800; }
+  .pad-root     { background: #2a6cff; }
+  .pad-scale    { background: #16e0e0; }
+  .pad-nonscale { background: #0a4646; }
+  .pad-select   { background: #c040ff; }
+  .pad-other    { background: #ff20c0; }
 
   .scale-num { color: #555; width: 2.5rem; flex-shrink: 0; }
   .scale-pattern { letter-spacing: 2px; color: #666; font-size: 0.9rem; }
@@ -126,6 +165,7 @@
 <script>
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const INTERVALS  = ['R','+1','+2','+3','+4','+5','+6','+7','+8','+9','+10','+11'];
+const INTERVALS_ALT  = ['I','♯I|♭II','II','♯II|♭III','III','IV','♯IV|♭V','V','♯V|♭VI','VI','♯VI|♭VII','VII'];
 
 const SCALE_NAMES = ['Minor','Major','Dorian','Phrygian','Mixolydian','Melodic Minor (ascending)','Harmonic Minor','BeBop Dorian','Blues','Minor Pentatonic','Hungarian Minor','Ukrainian Dorian','Marva','Todi','Whole Tone','Chromatic','Lydian','Locrian','Major Pentatonic','Phrygian Dominant','Half-Whole Diminished','Mixolydian BeBop','Super Locrian','Hirajoshi','In Sen','Yo scale','Iwato','Whole Half','BeBop Minor','Major blues','Kumoi','BeBop Major'];
 
@@ -166,6 +206,24 @@ let active = new Array(12).fill(false);
 let noteOffset = 0;     // button i displays NOTE_NAMES[(i + noteOffset) % 12]
 let intervalOffset = 0; // button i displays INTERVALS[(i - intervalOffset + 12) % 12]; root is at button intervalOffset
 
+function saveToURL() {
+  const params = new URLSearchParams();
+  params.set('s', active.map(v => v ? '1' : '0').join(''));
+  params.set('n', noteOffset);
+  params.set('r', intervalOffset);
+  history.replaceState(null, '', '?' + params.toString());
+}
+
+function loadFromURL() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('s')) {
+    const s = params.get('s');
+    for (let i = 0; i < 12; i++) active[i] = s[i] === '1';
+  }
+  if (params.has('n')) noteOffset = ((+params.get('n')) % 12 + 12) % 12;
+  if (params.has('r')) intervalOffset = ((+params.get('r')) % 12 + 12) % 12;
+}
+
 function buildUI() {
   // Note name row
   const noteRow = document.getElementById('noteRow');
@@ -173,7 +231,7 @@ function buildUI() {
   const notePrev = document.createElement('button');
   notePrev.className = 'shift-btn';
   notePrev.textContent = '◀';
-  notePrev.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; buildUI(); update(); };
+  notePrev.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; saveToURL(); buildUI(); update(); };
   noteRow.appendChild(notePrev);
   for (let i = 0; i < 12; i++) {
     const cell = document.createElement('span');
@@ -184,7 +242,7 @@ function buildUI() {
   const noteNext = document.createElement('button');
   noteNext.className = 'shift-btn';
   noteNext.textContent = '▶';
-  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; buildUI(); update(); };
+  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; saveToURL(); buildUI(); update(); };
   noteRow.appendChild(noteNext);
 
   // Interval row
@@ -193,19 +251,19 @@ function buildUI() {
   const intPrev = document.createElement('button');
   intPrev.className = 'shift-btn';
   intPrev.textContent = '◀';
-  intPrev.onclick = () => { intervalOffset = (intervalOffset - 1 + 12) % 12; buildUI(); update(); };
+  intPrev.onclick = () => { intervalOffset = (intervalOffset - 1 + 12) % 12; saveToURL(); buildUI(); update(); };
   intRow.appendChild(intPrev);
   for (let i = 0; i < 12; i++) {
     const cell = document.createElement('span');
     const interval = (i - intervalOffset + 12) % 12;
     cell.className = 'label-cell' + (interval === 0 ? ' is-root' : '');
-    cell.textContent = INTERVALS[interval];
+    cell.innerHTML = `<span>${INTERVALS[interval]}</span><span class="label-alt">${INTERVALS_ALT[interval]}</span>`;
     intRow.appendChild(cell);
   }
   const intNext = document.createElement('button');
   intNext.className = 'shift-btn';
   intNext.textContent = '▶';
-  intNext.onclick = () => { intervalOffset = (intervalOffset + 1) % 12; buildUI(); update(); };
+  intNext.onclick = () => { intervalOffset = (intervalOffset + 1) % 12; saveToURL(); buildUI(); update(); };
   intRow.appendChild(intNext);
 
   // Toggle buttons
@@ -223,6 +281,7 @@ function buildUI() {
     btn.onclick = () => {
       active[i] = !active[i];
       btn.classList.toggle('active', active[i]);
+      saveToURL();
       update();
     };
     toggleRow.appendChild(btn);
@@ -235,6 +294,7 @@ function clearAll() {
     const btn = document.getElementById('tbtn' + i);
     if (btn) btn.classList.remove('active');
   }
+  saveToURL();
   update();
 }
 
@@ -262,27 +322,64 @@ function findSubsetRotation(input, scale) {
   return -1;
 }
 
-function scaleCardHTML(idx, inputBits, scale) {
+function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
   const k = findSubsetRotation(inputBits, scale);
   if (k < 0) return null;
   const rotated = rotate(scale, k);
-  // k is how much we rotated the pre-installed scale left, meaning the pre-installed
-  // scale's root is at position k relative to our root. In note names:
-  // our root is at button intervalOffset, showing NOTE_NAMES[(intervalOffset + noteOffset) % 12]
-  // the pre-installed scale's root is k semitones above that
   const absRoot = (intervalOffset + noteOffset + k) % 12;
   const rootNote = NOTE_NAMES[absRoot];
   const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${rootNote}`;
   const patternHTML = rotated.split('').map((b, i) => {
+    if (i === dropPos) return `<span style="color:#6af;text-decoration:underline">${b}</span>`;
     if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
     return `<span style="color:#444">${b}</span>`;
   }).join('');
-  return `<div class="scale-card" style="border-color:#444">
-    <span class="scale-num">#${idx+1}</span>
-    <span class="scale-name">${SCALE_NAMES[idx]}</span>
-    <span class="scale-pattern">${patternHTML}</span>
-    <span class="scale-rotation">${rotLabel}</span>
-  </div>`;
+  return `<details class="scale-card" style="border-color:#444">
+    <summary class="scale-summary">
+      <span class="scale-num">#${idx+1}</span>
+      <span class="scale-name">${SCALE_NAMES[idx]}</span>
+      <span class="scale-pattern">${patternHTML}</span>
+      <span class="scale-rotation">${rotLabel}</span>
+    </summary>
+    ${setupGridHTML(idx, scale)}
+  </details>`;
+}
+
+// Reproduces the Launchpad Pro "scale mode setup" 8x8 screen for a pre-installed scale.
+// `scale` is the raw 12-char pattern (index 0 = root).
+function setupGridHTML(idx, scale) {
+  const n = idx + 1;
+  const pitchCount = scale.split('').filter(c => c === '1').length;
+  // Top row (overlap select): 7+ pitches -> col 1, 6 -> col 2, 5 -> col 3, ...
+  const overlapCol = Math.max(1, 8 - pitchCount);
+  // Piano keyboard: row 3 = black keys, row 4 = white keys. col -> semitone.
+  const blackMap = { 2: 1, 3: 3, 5: 6, 6: 8, 7: 10 };
+  const whiteMap = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
+  let cells = '';
+  for (let row = 1; row <= 8; row++) {
+    for (let col = 1; col <= 8; col++) {
+      let cls = '';
+      if (row === 1) {
+        if (col === overlapCol) cls = 'pad-overlap';
+      } else if (row === 2) {
+        // unlit
+      } else if (row === 3) {
+        const st = blackMap[col];
+        if (st !== undefined) cls = scale[st] === '1' ? 'pad-scale' : 'pad-nonscale';
+      } else if (row === 4) {
+        const st = whiteMap[col];
+        if (st !== undefined) {
+          const pc = st % 12;
+          cls = pc === 0 ? 'pad-root' : (scale[pc] === '1' ? 'pad-scale' : 'pad-nonscale');
+        }
+      } else {
+        // rows 5-8: scale select (32 scales). id = (row-5)*8 + col
+        cls = (row - 5) * 8 + col === n ? 'pad-select' : 'pad-other';
+      }
+      cells += `<div class="pad ${cls}"></div>`;
+    }
+  }
+  return `<div class="setup-grid">${cells}</div>`;
 }
 
 function update() {
@@ -320,7 +417,7 @@ function update() {
       const cards = [];
       SCALES_RAW.forEach((scale, idx) => {
         if (idx === 15) return;
-        const card = scaleCardHTML(idx, reduced, scale);
+        const card = scaleCardHTML(idx, reduced, scale, drop);
         if (card !== null) {
           const key = `${drop}-${idx}`;
           if (!seen.has(key)) { seen.add(key); cards.push(card); }
@@ -351,6 +448,7 @@ function update() {
   `;
 }
 
+loadFromURL();
 buildUI();
 update();
 </script>
