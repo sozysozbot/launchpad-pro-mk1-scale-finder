@@ -335,7 +335,7 @@ function scaleCardHTML(idx, inputBits, scale, dropPos = -1) {
   const rk = (12 - k) % 12;
   const rootPC = (intervalOffset + noteOffset + rk) % 12;
   const rootNote = NOTE_NAMES[rootPC];
-  const rotLabel = rk === 0 ? 'no rotation' : `root = ${rootNote}`;
+  const rotLabel = `set root = ${rootNote} <small>(which is the ${rk === 0 ? 'root' : '+' + rk} in your scale)</small>`;
   const patternHTML = rotated.split('').map((b, i) => {
     if (i === dropPos) return `<span style="color:#6af;text-decoration:underline">${b}</span>`;
     if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
