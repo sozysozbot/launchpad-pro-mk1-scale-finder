@@ -9,39 +9,56 @@
   body { font-family: monospace; background: #111; color: #eee; padding: 2rem; }
   h1 { font-size: 1.2rem; margin-bottom: 1.5rem; color: #aaa; }
 
-  .semitones {
+  .label-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .label-cell {
+    width: 48px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #888;
+    user-select: none;
+  }
+
+  .label-cell.is-root { color: #f84; font-weight: bold; }
+
+  .shift-btn {
+    width: 28px;
+    height: 28px;
+    background: #222;
+    border: 1px solid #444;
+    color: #888;
+    font-size: 0.9rem;
+    cursor: pointer;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .shift-btn:hover { background: #333; color: #ccc; }
+
+  .toggle-row {
     display: flex;
     gap: 6px;
     margin-bottom: 1rem;
-    flex-wrap: wrap;
   }
 
-  .semitone-btn {
+  .toggle-btn {
     width: 48px;
-    height: 48px;
+    height: 36px;
     border: 2px solid #444;
     background: #222;
-    color: #888;
-    font-family: monospace;
-    font-size: 0.75rem;
     cursor: pointer;
     border-radius: 6px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    line-height: 1.2;
     transition: background 0.1s, border-color 0.1s;
   }
 
-  .semitone-btn.active {
+  .toggle-btn.active {
     background: #e63;
     border-color: #f84;
-    color: #fff;
   }
-
-  .semitone-btn .note-name { font-size: 0.85rem; font-weight: bold; }
-  .semitone-btn .interval { font-size: 0.65rem; color: inherit; opacity: 0.7; }
 
   .controls {
     display: flex;
@@ -93,9 +110,11 @@
 </head>
 <body>
 <h1>Launchpad Pro — Scale Finder</h1>
-<p style="color:#555;font-size:0.8rem;margin-bottom:1.2rem;">Click semitones to build your scale. Matches show which of the 32 pre-installed scales contain it as a mode (rotation).</p>
+<p style="color:#555;font-size:0.8rem;margin-bottom:1.2rem;">Toggle semitones to build your scale. Use ◀ ▶ to shift note names or the root independently.</p>
 
-<div class="semitones" id="semitones"></div>
+<div class="label-row" id="noteRow"></div>
+<div class="label-row" id="intervalRow"></div>
+<div class="toggle-row" id="toggleRow"></div>
 
 <div class="controls">
   <button class="action" onclick="clearAll()">Clear</button>
@@ -144,52 +163,94 @@ const SCALES_RAW = `101101011010
 101011011101`.trim().split('\n');
 
 let active = new Array(12).fill(false);
-active[0] = true; // root always on
+let noteOffset = 0;     // button i displays NOTE_NAMES[(i + noteOffset) % 12]
+let intervalOffset = 0; // button i displays INTERVALS[(i - intervalOffset + 12) % 12]; root is at button intervalOffset
 
-function buildSemitoneUI() {
-  const container = document.getElementById('semitones');
+function buildUI() {
+  // Note name row
+  const noteRow = document.getElementById('noteRow');
+  noteRow.innerHTML = '';
+  const notePrev = document.createElement('button');
+  notePrev.className = 'shift-btn';
+  notePrev.textContent = '◀';
+  notePrev.onclick = () => { noteOffset = (noteOffset - 1 + 12) % 12; buildUI(); update(); };
+  noteRow.appendChild(notePrev);
+  for (let i = 0; i < 12; i++) {
+    const cell = document.createElement('span');
+    cell.className = 'label-cell';
+    cell.textContent = NOTE_NAMES[(i + noteOffset) % 12];
+    noteRow.appendChild(cell);
+  }
+  const noteNext = document.createElement('button');
+  noteNext.className = 'shift-btn';
+  noteNext.textContent = '▶';
+  noteNext.onclick = () => { noteOffset = (noteOffset + 1) % 12; buildUI(); update(); };
+  noteRow.appendChild(noteNext);
+
+  // Interval row
+  const intRow = document.getElementById('intervalRow');
+  intRow.innerHTML = '';
+  const intPrev = document.createElement('button');
+  intPrev.className = 'shift-btn';
+  intPrev.textContent = '◀';
+  intPrev.onclick = () => { intervalOffset = (intervalOffset - 1 + 12) % 12; buildUI(); update(); };
+  intRow.appendChild(intPrev);
+  for (let i = 0; i < 12; i++) {
+    const cell = document.createElement('span');
+    const interval = (i - intervalOffset + 12) % 12;
+    cell.className = 'label-cell' + (interval === 0 ? ' is-root' : '');
+    cell.textContent = INTERVALS[interval];
+    intRow.appendChild(cell);
+  }
+  const intNext = document.createElement('button');
+  intNext.className = 'shift-btn';
+  intNext.textContent = '▶';
+  intNext.onclick = () => { intervalOffset = (intervalOffset + 1) % 12; buildUI(); update(); };
+  intRow.appendChild(intNext);
+
+  // Toggle buttons
+  const toggleRow = document.getElementById('toggleRow');
+  toggleRow.innerHTML = '';
+  // spacer to align with label rows (shift buttons are 28px + 6px gap each side)
+  const spacer = document.createElement('div');
+  spacer.style.width = (28 + 6) + 'px';
+  spacer.style.flexShrink = '0';
+  toggleRow.appendChild(spacer);
   for (let i = 0; i < 12; i++) {
     const btn = document.createElement('button');
-    btn.className = 'semitone-btn' + (active[i] ? ' active' : '');
-    btn.id = 'btn' + i;
-    btn.innerHTML = `<span class="note-name">${NOTE_NAMES[i]}</span><span class="interval">${INTERVALS[i]}</span>`;
-    if (i === 0) {
-      btn.onclick = () => {}; // root always stays on
-      btn.style.cursor = 'default';
-    } else {
-      btn.onclick = () => toggle(i);
-    }
-    container.appendChild(btn);
+    btn.className = 'toggle-btn' + (active[i] ? ' active' : '');
+    btn.id = 'tbtn' + i;
+    btn.onclick = () => {
+      active[i] = !active[i];
+      btn.classList.toggle('active', active[i]);
+      update();
+    };
+    toggleRow.appendChild(btn);
   }
-}
-
-function toggle(i) {
-  active[i] = !active[i];
-  document.getElementById('btn' + i).classList.toggle('active', active[i]);
-  update();
 }
 
 function clearAll() {
-  for (let i = 1; i < 12; i++) {
-    active[i] = false;
-    document.getElementById('btn' + i).classList.remove('active');
+  active.fill(false);
+  for (let i = 0; i < 12; i++) {
+    const btn = document.getElementById('tbtn' + i);
+    if (btn) btn.classList.remove('active');
   }
   update();
 }
 
-function toBits(arr) {
-  return arr.map(v => v ? '1' : '0').join('');
-}
-
 function rotate(str, n) {
-  // rotate left by n positions
   n = ((n % 12) + 12) % 12;
   return str.slice(n) + str.slice(0, n);
 }
 
+function getInputBits() {
+  // Pattern relative to root: bit j = active[(intervalOffset + j) % 12]
+  let bits = '';
+  for (let j = 0; j < 12; j++) bits += active[(intervalOffset + j) % 12] ? '1' : '0';
+  return bits;
+}
+
 function findSubsetRotation(input, scale) {
-  // Find rotation amount k such that rotate(scale, k) contains input as a subset
-  // i.e. every '1' in input is also '1' in rotate(scale, k)
   for (let k = 0; k < 12; k++) {
     const rotated = rotate(scale, k);
     let ok = true;
@@ -201,41 +262,43 @@ function findSubsetRotation(input, scale) {
   return -1;
 }
 
+function scaleCardHTML(idx, inputBits, scale) {
+  const k = findSubsetRotation(inputBits, scale);
+  if (k < 0) return null;
+  const rotated = rotate(scale, k);
+  // k is how much we rotated the pre-installed scale left, meaning the pre-installed
+  // scale's root is at position k relative to our root. In note names:
+  // our root is at button intervalOffset, showing NOTE_NAMES[(intervalOffset + noteOffset) % 12]
+  // the pre-installed scale's root is k semitones above that
+  const absRoot = (intervalOffset + noteOffset + k) % 12;
+  const rootNote = NOTE_NAMES[absRoot];
+  const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${rootNote}`;
+  const patternHTML = rotated.split('').map((b, i) => {
+    if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
+    return `<span style="color:#444">${b}</span>`;
+  }).join('');
+  return `<div class="scale-card" style="border-color:#444">
+    <span class="scale-num">#${idx+1}</span>
+    <span class="scale-name">${SCALE_NAMES[idx]}</span>
+    <span class="scale-pattern">${patternHTML}</span>
+    <span class="scale-rotation">${rotLabel}</span>
+  </div>`;
+}
+
 function update() {
-  // Binary display
-  const bits = toBits(active);
+  const inputBits = getInputBits();
+  const inputCount = inputBits.split('').filter(c => c === '1').length;
+
   const display = document.getElementById('binaryDisplay');
-  display.innerHTML = bits.split('').map((b,i) =>
-    `<span class="${b==='1'?'on':''}">${b}</span>`
+  display.innerHTML = inputBits.split('').map(b =>
+    `<span class="${b === '1' ? 'on' : ''}">${b}</span>`
   ).join('');
 
-  // Find matches
   const resultsEl = document.getElementById('results');
-  const inputBits = bits;
-  const inputCount = inputBits.split('').filter(c=>c==='1').length;
-
   let matchHTML = '';
   let matchCount = 0;
-
-  function scaleCardHTML(idx, inputBits, scale) {
-    const k = findSubsetRotation(inputBits, scale);
-    if (k < 0) return null;
-    const rotated = rotate(scale, k);
-    const noteAtRoot = NOTE_NAMES[k % 12];
-    const rotLabel = k === 0 ? 'no rotation' : `rotate by ${k} → root = ${noteAtRoot}`;
-    const patternHTML = rotated.split('').map((b, i) => {
-      if (inputBits[i] === '1') return `<span class="match">${b}</span>`;
-      return `<span style="color:#444">${b}</span>`;
-    }).join('');
-    return `<div class="scale-card" style="border-color:#444">
-      <span class="scale-num">#${idx+1}</span>
-      <span class="scale-name">${SCALE_NAMES[idx]}</span>
-      <span class="scale-pattern">${patternHTML}</span>
-      <span class="scale-rotation">${rotLabel}</span>
-    </div>`;
-  }
-
   const matches = [];
+
   SCALES_RAW.forEach((scale, idx) => {
     const card = scaleCardHTML(idx, inputBits, scale);
     if (card !== null) { matchCount++; matches.push({ idx, card }); }
@@ -246,18 +309,17 @@ function update() {
   let almostHTML = '';
 
   if (onlyChromaticMatch) {
-    // For each active note, try dropping it and collect non-chromatic matches
     const activeSemitones = [];
-    for (let i = 0; i < 12; i++) if (inputBits[i] === '1') activeSemitones.push(i);
+    for (let j = 0; j < 12; j++) if (inputBits[j] === '1') activeSemitones.push(j);
 
-    const seen = new Set(); // deduplicate by (droppedNote, scaleIdx, rotation)
+    const seen = new Set();
     const byDropped = [];
 
     for (const drop of activeSemitones) {
       const reduced = inputBits.split('').map((b, i) => i === drop ? '0' : b).join('');
       const cards = [];
       SCALES_RAW.forEach((scale, idx) => {
-        if (idx === 15) return; // skip chromatic
+        if (idx === 15) return;
         const card = scaleCardHTML(idx, reduced, scale);
         if (card !== null) {
           const key = `${drop}-${idx}`;
@@ -265,14 +327,18 @@ function update() {
         }
       });
       if (cards.length > 0) {
-        byDropped.push({ drop, cards });
+        // drop is relative to root; absolute button position is (intervalOffset + drop) % 12
+        const absPos = (intervalOffset + drop) % 12;
+        const noteName = NOTE_NAMES[(absPos + noteOffset) % 12];
+        const intervalName = INTERVALS[drop];
+        byDropped.push({ noteName, intervalName, cards });
       }
     }
 
     if (byDropped.length > 0) {
       almostHTML = `<h2 style="margin-top:1.5rem">Almost-matching scales (drop one note)</h2>`;
-      for (const { drop, cards } of byDropped) {
-        almostHTML += `<div style="margin-top:0.75rem;margin-bottom:0.25rem;color:#666;font-size:0.8rem">drop ${NOTE_NAMES[drop]} (+${drop} semitones)</div>`;
+      for (const { noteName, intervalName, cards } of byDropped) {
+        almostHTML += `<div style="margin-top:0.75rem;margin-bottom:0.25rem;color:#666;font-size:0.8rem">drop ${noteName} (${intervalName})</div>`;
         almostHTML += cards.join('');
       }
     }
@@ -285,7 +351,7 @@ function update() {
   `;
 }
 
-buildSemitoneUI();
+buildUI();
 update();
 </script>
 </body>
